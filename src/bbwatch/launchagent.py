@@ -149,6 +149,10 @@ def manage(args) -> int:
         failed = False
         for kind, file in files.items():
             try:
+                if file.exists():
+                    label = plistlib.loads(file.read_bytes()).get("Label")
+                    if label != f"{LABEL}.{kind}":
+                        raise ValueError(f"plist Label 冲突，拒绝卸载：{file}")
                 stop(f"{domain}/{LABEL}.{kind}")
                 file.unlink(missing_ok=True)
                 print(f"已移除任务：{kind}")

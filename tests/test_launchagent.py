@@ -489,3 +489,24 @@ def test_sync_process_lock_released_after_failure(tmp_path, monkeypatch):
     assert calls == [args]
     with (tmp_path / "agent.lock").open("w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+
+@pytest.mark.parametrize("kind", ["dashboard", "sync"])
+def test_uninstall_foreign_label_preserves_file_without_bootout(system, capsys, kind):
+    files, fake, args = system
+    file = files[kind]
+    file.parent.mkdir(parents=True, exist_ok=True)
+    original = plistlib.dumps({"Label": "some.other.app", "ProgramArguments": ["/other/app"]})
+    file.write_bytes(original)
+    assert not fake.loaded  # Reproduce the reviewer's already-unloaded task scenario.
+    args.action = "uninstall"
+
+    assert launchagent.manage(args) == 1
+    assert file.read_bytes() == original
+    assert not any(
+        call[0] == "bootout" and call[-1].endswith(f"/{launchagent.LABEL}.{kind}")
+        for call in fake.calls
+    )
+    error = capsys.readouterr().err
+    assert str(file) in error
+    assert "冲突" in error
